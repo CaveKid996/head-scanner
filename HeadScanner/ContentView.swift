@@ -9,7 +9,13 @@ struct ContentView: View {
     @State private var newName = ""
     @State private var errorMessage: String?
 
-    private let supported = ObjectCaptureSession.isSupported
+    private let demoAskName: Bool
+
+    init(demoAskName: Bool = false) {
+        self.demoAskName = demoAskName
+    }
+
+    private let supported = ObjectCaptureSession.isSupported || DemoMode.active
 
     var body: some View {
         NavigationStack {
@@ -64,7 +70,10 @@ struct ContentView: View {
             .fullScreenCover(item: $activeFlow, onDismiss: reload) { flow in
                 CaptureView(flow: flow)
             }
-            .onAppear(perform: reload)
+            .onAppear {
+                reload()
+                if demoAskName { newName = "Archer"; askingName = true }
+            }
         }
     }
 
