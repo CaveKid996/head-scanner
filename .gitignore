@@ -1,0 +1,6 @@
+*.xcodeproj/
+HeadScanner/Info.plist
+build/
+Payload/
+*.ipa
+.DS_Store

@@ -1,0 +1,29 @@
+name: HeadScanner
+options:
+  bundleIdPrefix: com.cavekid
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  HeadScanner:
+    type: application
+    platform: iOS
+    sources: [HeadScanner]
+    info:
+      path: HeadScanner/Info.plist
+      properties:
+        CFBundleDisplayName: Head Scanner
+        NSCameraUsageDescription: The camera and LiDAR sensor are used to scan heads into 3D models. Nothing leaves this device unless you share it.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UIRequiredDeviceCapabilities: [arkit]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cavekid.headscanner
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic

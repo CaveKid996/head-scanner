@@ -1,0 +1,41 @@
+# Head Scanner
+
+A small private iPhone/iPad app for scanning the kids' heads into 3D models for Blender.
+
+It uses Apple's Object Capture (RealityKit): the LiDAR sensor guides the capture and measures the head, the
+camera takes ~60–120 photos as you walk round, and the phone builds a textured, real-scale 3D model on the device.
+Nothing is uploaded anywhere.
+
+## What you need
+
+- An iPhone 12 Pro or later Pro model, or an iPad Pro with LiDAR, on iOS 17 or later.
+- A free Apple ID.
+- To install from a Windows PC: [Sideloadly](https://sideloadly.io) and Apple's iTunes (the non-Microsoft-Store version) or Apple Devices app.
+
+## Getting the app onto the phone (Windows)
+
+1. On GitHub open **Actions › Build app**, pick the latest green run and download **HeadScanner-ipa**. Unzip it to get `HeadScanner.ipa`.
+2. Plug the phone into the PC and trust the computer on the phone.
+3. Open Sideloadly, drag `HeadScanner.ipa` in, enter your Apple ID and press **Start**.
+4. On the phone: **Settings › General › VPN & Device Management**, tap your Apple ID and **Trust**.
+5. Turn on **Settings › Privacy & Security › Developer Mode** if iOS asks, and restart.
+
+With a free Apple ID the app stops opening after 7 days. Re-run Sideloadly to refresh it (your scans are kept).
+A paid Apple Developer account makes that a year. With a Mac you can instead run `brew install xcodegen && xcodegen`
+and open `HeadScanner.xcodeproj` in Xcode.
+
+## Scanning
+
+1. Tap the camera button, type the child's name.
+2. Sit them on a stool in bright, even light, hair tidy, no hat or glasses.
+3. Point the dot at the head and tap **Continue**, then size the box to the head and top of the shoulders and tap **Start scanning**.
+4. Walk slowly all the way round at eye level until the ring fills. Tap **Another pass** and go round again from higher up to get the top of the head.
+5. Tap **Finish**. The model builds on the phone (a few minutes; keep the app open).
+
+## Getting the model into Blender
+
+Share the `.usdz` (AirDrop, OneDrive, email to yourself) or copy it from the Files app
+(**On My iPhone › Head Scanner › Scans**). In Blender: **File › Import › Universal Scene Description (.usd*)**.
+The model is in metres at real size, with its photo texture. An `.obj` copy is also saved.
+
+Tip: kids move. If the face smears, do a quicker single pass at eye level, or scan while they watch something on a screen.
