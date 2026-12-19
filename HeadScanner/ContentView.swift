@@ -121,6 +121,8 @@ struct ScanResultView: View {
     var onRebuild: (() -> Void)? = nil
     var onDone: (() -> Void)? = nil
     @State private var previewURL: URL?
+    @State private var dimensions: ScanDimensions?
+    @State private var dimensionsError: String?
 
     init(scan: Scan, onRebuild: (() -> Void)? = nil) {
         self.scan = scan
@@ -152,6 +154,21 @@ struct ScanResultView: View {
                 } footer: {
                     Text("Files are also in the Files app under On My iPhone › Head Scanner › Scans. In Blender use File › Import › Universal Scene Description and pick the .usdz.")
                 }
+                Section {
+                    if let dimensions {
+                        LabeledContent("Width · X", value: dimensionText(dimensions.width))
+                        LabeledContent("Height · Y", value: dimensionText(dimensions.height))
+                        LabeledContent("Depth · Z", value: dimensionText(dimensions.depth))
+                    } else if let dimensionsError {
+                        Text(dimensionsError).foregroundStyle(.secondary)
+                    } else {
+                        ProgressView("Reading model bounds…")
+                    }
+                } header: {
+                    Text("Model dimensions (estimated)")
+                } footer: {
+                    Text("These are the model's axis-aligned bounds, not anatomical measurements. They may include hair, shoulders, or scan artifacts; orientation and capture quality affect the result. Circumference and ear-to-ear distance are not calculated.")
+                }
             }
             Section {
                 Text("\(scan.imageCount) photos captured")
@@ -166,6 +183,22 @@ struct ScanResultView: View {
             }
         }
         .navigationTitle(scan.name)
+        .task(id: scan.usdzURL) {
+            guard scan.hasModel else { return }
+            do {
+                let modelURL = scan.usdzURL
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try ScanDimensions.load(from: modelURL)
+                }.value
+                dimensions = result
+            } catch {
+                dimensionsError = "Could not read model dimensions: \(error.localizedDescription)"
+            }
+        }
         .quickLookPreview($previewURL)
+    }
+
+    private func dimensionText(_ metres: Double) -> String {
+        String(format: "%.1f cm", metres * 100)
     }
 }
