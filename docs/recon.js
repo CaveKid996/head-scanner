@@ -140,6 +140,9 @@ export function measurements(S) {
   return {
     faceWidth: dist(S, 234, 454),
     faceHeight: dist(S, 10, 152),
+    foreheadWidth: dist(S, 103, 332),
+    templeWidth: dist(S, 127, 356),
+    jawWidth: dist(S, 172, 397),
     pupils: pupilDistance(S),
     iris: irisDiameter(S),
     noseDepth: S[1 * 3 + 2] - (S[234 * 3 + 2] + S[454 * 3 + 2]) / 2,

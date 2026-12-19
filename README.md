@@ -59,6 +59,9 @@ Limits: the model is the detailed 468-point MediaPipe face mesh only; it does no
 the head, or hair.
 Size comes from the iris (about 11.7 mm across), so it can be off by 5–10%; entering a measured pupil
 distance under **Fix the size** corrects it.
+Forehead-side, temple, and jaw widths are estimated between face landmarks and should be treated as approximate;
+they are not head circumference, ear-to-ear distance, or full-head measurements. Those require depth data for
+the skull and ears, which the browser scanner cannot access.
 
 ## Object photo capture
 

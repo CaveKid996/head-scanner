@@ -383,7 +383,7 @@ let viewer = null;
 async function showResult() {
   const m = meshArrays(result.shape);
   const ms = measurements(result.shape);
-  const st = [['Face width', ms.faceWidth, 'cheek to cheek'], ['Face height', ms.faceHeight, 'forehead to chin'], ['Pupil distance', ms.pupils, 'centre to centre'], ['Face depth', ms.noseDepth, 'nose tip to side of face']];
+  const st = [['Face width', ms.faceWidth, 'cheek to cheek'], ['Face height', ms.faceHeight, 'forehead to chin'], ['Forehead-side width', ms.foreheadWidth, 'face landmarks'], ['Temple width', ms.templeWidth, 'face landmarks'], ['Jaw width', ms.jawWidth, 'face landmarks'], ['Pupil distance', ms.pupils, 'centre to centre'], ['Face depth', ms.noseDepth, 'nose tip to side of face']];
   $('stats').innerHTML = st.map(([k, v, s]) => `<div><span>${k}</span><b>${(v / 10).toFixed(1)} cm</b><span>${s}</span></div>`).join('');
   $('thumbs').innerHTML = '';
   captures.forEach(c => { const i = new Image(); i.alt = c.target; i.src = URL.createObjectURL(c.blob); $('thumbs').append(i); });
@@ -436,10 +436,16 @@ async function makeFiles() {
   const glb = await toGLB(m, result.jpeg, base);
   const { obj, mtl } = toOBJ(m, base);
   const ms = measurements(result.shape), sc = scaleSetting();
+  const measurementLabels = {
+    faceWidth: 'Face width', faceHeight: 'Face height', foreheadWidth: 'Forehead-side width (estimated)',
+    templeWidth: 'Temple width (estimated)', jawWidth: 'Jaw width (estimated)',
+    pupils: 'Pupil distance', iris: 'Iris diameter', noseDepth: 'Face depth',
+  };
   const info = [
     `Head Scanner (web) scan: ${base}`, `Made: ${new Date().toLocaleString()}`,
     `Scale from: ${sc.mode === 'ipd' ? 'measured pupil distance ' + sc.mm + ' mm' : 'iris diameter ' + sc.mm + ' mm'}`,
-    ...Object.entries(ms).map(([k, v]) => `${k}: ${v.toFixed(1)} mm`),
+    ...Object.entries(ms).map(([k, v]) => `${measurementLabels[k] || k}: ${v.toFixed(1)} mm`),
+    `Forehead-side, temple, and jaw widths are approximate face-landmark distances, not full-head measurements.`,
     `Units: metres. Y up, face looks toward +Z (glTF). Blender's importers convert to Z up.`,
     `Photos used: ${captures.length}. Reference photo: ${captures[referenceIndex(captures)].target}.`,
     `Geometry: detailed face only. No skull, ears, hair, or back of head.`].join('\n');
