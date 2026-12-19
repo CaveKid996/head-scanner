@@ -373,7 +373,7 @@ async function build() {
     await showResult();
     bar.firstChild.style.width = '100%';
     setTimeout(() => { bar.hidden = true; }, 300);
-    $('resTitle').textContent = `${scanName().replace(/_/g, ' ')}: head scan`;
+    $('resTitle').textContent = `${scanName().replace(/_/g, ' ')}: face scan`;
   } catch (e) {
     console.error(e); $('resTitle').textContent = 'Could not build the model: ' + (e.message || e);
   }
@@ -442,7 +442,7 @@ async function makeFiles() {
     ...Object.entries(ms).map(([k, v]) => `${k}: ${v.toFixed(1)} mm`),
     `Units: metres. Y up, face looks toward +Z (glTF). Blender's importers convert to Z up.`,
     `Photos used: ${captures.length}. Reference photo: ${captures[referenceIndex(captures)].target}.`,
-    `Head coverage: detailed face plus estimated skull and ears. Skull and ear geometry is inferred, not measured; no hair.`].join('\n');
+    `Geometry: detailed face only. No skull, ears, hair, or back of head.`].join('\n');
   const photos = await Promise.all(captures.map(async (c, i) => ({ name: `photos/${String(i + 1).padStart(2, '0')}_${c.target}.jpg`, data: c.blob })));
   const landmarks = JSON.stringify(captures.map(c => ({ target: c.target, width: c.W, height: c.H, yaw: c.yaw, pitch: c.dpitch, points_px: Array.from(c.P, v => +v.toFixed(2)) })));
   const zip = await toZip([

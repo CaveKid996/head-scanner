@@ -55,8 +55,8 @@ three.js are all served from this repo, so the page talks to no other site and u
 
 There is also **Build from photos instead**, which takes front and side photos from the camera roll.
 
-Limits: the detailed face uses the 468-point MediaPipe mesh. The skull and ears are estimated from face proportions,
-not directly measured; the back of the head and hair are not reconstructed.
+Limits: the model is the detailed 468-point MediaPipe face mesh only; it does not include the skull, ears, back of
+the head, or hair.
 Size comes from the iris (about 11.7 mm across), so it can be off by 5–10%; entering a measured pupil
 distance under **Fix the size** corrects it.
 

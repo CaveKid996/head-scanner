@@ -65,7 +65,7 @@ details{background:var(--panel);border-radius:12px;padding:10px 14px}summary{cur
 <section class="screen on" id="home">
   <div class="wrap">
     <h1>Head scanner</h1>
-    <p>Web version. Follow the camera guide to capture the face and side views, then export a textured face with an estimated skull and ears. Photos and the model stay on this phone.</p>
+    <p>Web version. Follow the camera guide to capture a face from several angles, then export its textured 3D face mesh for Blender. Photos and the model stay on this phone.</p>
     <div class="hero" aria-hidden="true">
       <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="92" fill="#1a222c"/><g fill="none" stroke="#36d1b4" stroke-width="2.2" opacity=".9"><ellipse cx="100" cy="98" rx="46" ry="60"/><path d="M62 88q38-18 76 0M58 112q42 14 84 0M100 38v120M74 46q-14 52 0 106M126 46q14 52 0 106"/></g><g fill="#eef2f5"><circle cx="82" cy="90" r="3"/><circle cx="118" cy="90" r="3"/><circle cx="100" cy="110" r="2.5"/><circle cx="100" cy="132" r="2.5"/></g><g stroke="#ffb347" stroke-width="3" fill="none" stroke-linecap="round"><path d="M24 70a84 84 0 0 1 22-30M176 70a84 84 0 0 0-22-30"/></g></svg>
     </div>
@@ -83,7 +83,7 @@ details{background:var(--panel);border-radius:12px;padding:10px 14px}summary{cur
     <div class="btn ghost file">Build from photos instead<input id="photos" type="file" accept="image/*" multiple aria-label="Build from photos"></div>
     <div id="status" role="status"></div>
     <div class="bar" id="loadBar" hidden><i></i></div>
-    <p class="note">The face is reconstructed from camera landmarks. Skull and ear shapes are estimated, not measured; hair and the back of the head are not captured. Size is estimated from the eyes and can be off by 5 to 10%.</p>
+    <p class="note">The mesh covers the face only: no skull, ears, hair, or back of head. Size is estimated from the eyes and can be off by 5 to 10%.</p>
   </div>
 </section>
 
@@ -126,7 +126,7 @@ details{background:var(--panel);border-radius:12px;padding:10px 14px}summary{cur
     </div>
     <button id="share" class="ghost" hidden>Share or save to Files</button>
     <div class="thumbs" id="thumbs"></div>
-    <p class="note">In Blender: File, Import, glTF 2.0 (.glb). The mesh is in metres, facing forward. Skull and ears are approximate shapes inferred from face proportions, not scanned anatomy. The ZIP also has an OBJ with its texture and every photo taken.</p>
+    <p class="note">In Blender: File, Import, glTF 2.0 (.glb). The mesh is a textured face only, in metres and facing forward. The ZIP also has an OBJ with its texture and every photo taken.</p>
     <button class="ghost" id="again">Scan again</button>
   </div>
 </section>
