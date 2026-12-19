@@ -2,8 +2,8 @@
 
 A small private iPhone/iPad app for scanning the kids' heads into 3D models for Blender.
 
-It uses Apple's Object Capture (RealityKit): the LiDAR sensor guides the capture and measures the head, the
-camera takes ~60–120 photos as you walk round, and the phone builds a textured, real-scale 3D model on the device.
+It uses Apple's Object Capture (RealityKit): LiDAR guides the capture while the camera takes ~60–120 photos as you
+walk round, then the phone builds a textured, real-scale 3D model on the device.
 Nothing is uploaded anywhere.
 
 ## What you need
@@ -37,6 +37,8 @@ and open `HeadScanner.xcodeproj` in Xcode.
 Share the `.usdz` (AirDrop, OneDrive, email to yourself) or copy it from the Files app
 (**On My iPhone › Head Scanner › Scans**). In Blender: **File › Import › Universal Scene Description (.usd*)**.
 The model is in metres at real size, with its photo texture. An `.obj` copy is also saved.
+The scan result shows approximate X/Y/Z model bounds in centimetres. These are not anatomical measurements and
+may include hair, shoulders, or scan artifacts; the app does not calculate head circumference or ear-to-ear distance.
 
 Tip: kids move. If the face smears, do a quicker single pass at eye level, or scan while they watch something on a screen.
 
