@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Head Scanner (web)</title>
+<meta name="description" content="Scan a face with the phone camera, entirely on the device, and export a textured 3D face mesh for Blender.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#10151c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2310151c'/%3E%3Cellipse cx='16' cy='15' rx='7' ry='9' fill='none' stroke='%2336d1b4' stroke-width='2.5'/%3E%3C/svg%3E">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<style>
+:root{--bg:#10151c;--panel:#1a222c;--ink:#eef2f5;--dim:#9aa7b4;--acc:#36d1b4;--warn:#ffb347;--line:#2b3642}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.screen{display:none;min-height:100dvh;padding:calc(16px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom))}
+.screen.on{display:flex;flex-direction:column}
+h1{font-size:34px;line-height:1.05;margin:8px 0 6px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:22px;margin:0 0 8px}
+p{margin:0 0 12px;color:var(--dim)}
+.wrap{max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px;flex:1}
+.hero{display:grid;place-items:center;padding:18px 0}
+.hero svg{width:min(62vw,240px);height:auto}
+label{font-size:14px;color:var(--dim);display:block;margin-bottom:6px}
+input[type=text],input[type=number]{width:100%;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+button,.btn{font:600 17px/1 system-ui,-apple-system,sans-serif;min-height:52px;padding:0 18px;border-radius:14px;border:0;background:var(--acc);color:#04211b;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button.ghost,.btn.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible,.btn:focus-within{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{background:var(--panel);color:var(--ink);border:1px solid var(--line);font-weight:500;font-size:15px;line-height:1.2;padding:8px 10px;flex-direction:column}
+.seg button[aria-pressed=true]{border:2px solid var(--acc);background:#163a37}
+.seg small{color:var(--dim);font-weight:400;font-size:13px}
+.note{font-size:13px;color:var(--dim);border-left:3px solid var(--acc);padding-left:10px}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;font-size:0;cursor:pointer}
+#status{min-height:22px;font-size:14px;color:var(--warn)}
+/* capture */
+#cap{padding:0;background:#000;position:relative}
+#cap video,#cap canvas.ov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cap.mirror video,#cap.mirror canvas.ov{transform:scaleX(-1)}
+.hud{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px;pointer-events:none}
+.top{top:calc(14px + env(safe-area-inset-top))}
+.bot{bottom:calc(16px + env(safe-area-inset-bottom))}
+#hint{background:rgba(10,14,20,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:10px 16px;border-radius:14px;font-size:19px;font-weight:600;text-align:center;max-width:520px}
+#sub{font-size:14px;color:#cfd8e0;background:rgba(10,14,20,.55);padding:4px 10px;border-radius:10px}
+#pad{background:rgba(10,14,20,.72);border-radius:18px;padding:6px;width:236px}
+.bot .row{pointer-events:auto;width:100%;max-width:520px}
+/* result */
+#view{width:100%;aspect-ratio:1/1;max-height:56dvh;border-radius:18px;background:radial-gradient(#26313d,#10151c);touch-action:none;display:block}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.stats div{background:var(--panel);border-radius:12px;padding:10px 12px}
+.stats b{display:block;font-size:22px}.stats span{font-size:13px;color:var(--dim)}
+.thumbs{display:flex;gap:6px;overflow-x:auto}.thumbs img{height:64px;border-radius:8px;flex:none}
+details{background:var(--panel);border-radius:12px;padding:10px 14px}summary{cursor:pointer;font-weight:600}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="screen on" id="home">
+  <div class="wrap">
+    <h1>Head scanner</h1>
+    <p>Web version. Point the camera at a face, follow the circles, and get a textured 3D face for Blender. Photos and the model stay on this phone.</p>
+    <div class="hero" aria-hidden="true">
+      <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="92" fill="#1a222c"/><g fill="none" stroke="#36d1b4" stroke-width="2.2" opacity=".9"><ellipse cx="100" cy="98" rx="46" ry="60"/><path d="M62 88q38-18 76 0M58 112q42 14 84 0M100 38v120M74 46q-14 52 0 106M126 46q14 52 0 106"/></g><g fill="#eef2f5"><circle cx="82" cy="90" r="3"/><circle cx="118" cy="90" r="3"/><circle cx="100" cy="110" r="2.5"/><circle cx="100" cy="132" r="2.5"/></g><g stroke="#ffb347" stroke-width="3" fill="none" stroke-linecap="round"><path d="M24 70a84 84 0 0 1 22-30M176 70a84 84 0 0 0-22-30"/></g></svg>
+    </div>
+    <div><label for="name">Name for this scan</label><input id="name" type="text" placeholder="Head" autocomplete="off" autocapitalize="words"></div>
+    <div>
+      <label>Camera</label>
+      <div class="seg" id="camSeg">
+        <button id="camBack" aria-pressed="true">Back camera<small>Scan someone else</small></button>
+        <button id="camFront" aria-pressed="false">Front camera<small>Scan yourself</small></button>
+      </div>
+    </div>
+    <button id="start">Start scan</button>
+    <div class="btn ghost file">Build from photos instead<input id="photos" type="file" accept="image/*" multiple aria-label="Build from photos"></div>
+    <div id="status" role="status"></div>
+    <div class="bar" id="loadBar" hidden><i></i></div>
+    <p class="note">Captures the face only: no ears, back of head or hair. Size is estimated from the eyes and can be off by 5 to 10%. Enter a measured pupil distance on the result screen to correct it.</p>
+  </div>
+</section>
+
+<section class="screen" id="cap">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas class="ov" id="ov"></canvas>
+  <div class="hud top"><div id="hint" aria-live="polite">Starting camera…</div><div id="sub"></div></div>
+  <div class="hud bot">
+    <svg id="pad" viewBox="-58 -38 116 76" role="img" aria-label="Head pose targets"></svg>
+    <div class="row"><button class="ghost" id="cancel">Cancel</button><button id="done" disabled>Build model</button></div>
+  </div>
+</section>
+
+<section class="screen" id="res">
+  <div class="wrap">
+    <h2 id="resTitle">Building…</h2>
+    <div class="bar" id="buildBar"><i></i></div>
+    <canvas id="view"></canvas>
+    <div class="stats" id="stats"></div>
+    <details>
+      <summary>Fix the size</summary>
+      <p style="margin-top:8px">The size comes from the iris, which is about 11.7 mm across in nearly everyone. If you measure the distance between the centres of the pupils (a ruler held under the eyes, looking far away), enter it here for a closer match.</p>
+      <div class="row">
+        <div><label for="iris">Iris diameter (mm)</label><input id="iris" type="number" step="0.1" min="9" max="14" value="11.7" inputmode="decimal"></div>
+        <div><label for="ipd">Pupil distance (mm), optional</label><input id="ipd" type="number" step="0.5" min="30" max="80" placeholder="e.g. 48" inputmode="decimal"></div>
+      </div>
+    </details>
+    <div class="row">
+      <button id="dlGlb">Save GLB</button>
+      <button id="dlZip" class="ghost">Save ZIP (OBJ + photos)</button>
+    </div>
+    <button id="share" class="ghost" hidden>Share or save to Files</button>
+    <div class="thumbs" id="thumbs"></div>
+    <p class="note">In Blender: File, Import, glTF 2.0 (.glb). The mesh is in metres, facing forward. The ZIP also has an OBJ with its texture and every photo taken.</p>
+    <button class="ghost" id="again">Scan again</button>
+  </div>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

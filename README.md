@@ -39,3 +39,23 @@ Share the `.usdz` (AirDrop, OneDrive, email to yourself) or copy it from the Fil
 The model is in metres at real size, with its photo texture. An `.obj` copy is also saved.
 
 Tip: kids move. If the face smears, do a quicker single pass at eye level, or scan while they watch something on a screen.
+
+## Web version (no install)
+
+`docs/` holds a browser version that runs in Safari on any iPhone, no LiDAR needed, to compare with the app.
+It uses the camera with Google's MediaPipe Face Landmarker running on the phone (the tracker, its model and
+three.js are all served from this repo, so the page talks to no other site and uploads nothing).
+
+1. Open the page, type a name, pick the back camera (scanning someone else) or front camera, tap **Start scan**.
+2. Follow the circles: hold still facing the camera, turn slowly right, then left, then tilt the chin up and down.
+   Each circle fills when a photo is taken (7 in all). **Build model** works after the first one.
+3. Spin the result with a finger, then **Save GLB** (Blender: File › Import › glTF 2.0) or **Save ZIP**
+   (GLB, OBJ + MTL + texture, every photo, the landmarks and the measurements).
+
+There is also **Build from photos instead**, which takes front and side photos from the camera roll.
+
+Limits: it builds the face only (468-point MediaPipe mesh), with no ears, back of head or hair.
+Size comes from the iris (about 11.7 mm across), so it can be off by 5–10%; entering a measured pupil
+distance under **Fix the size** corrects it.
+
+Hosting: GitHub Pages, from the `docs/` folder (Settings › Pages › Deploy from a branch).
