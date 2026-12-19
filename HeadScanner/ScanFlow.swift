@@ -49,26 +49,44 @@ final class ScanFlow: Identifiable {
         session.start(imagesDirectory: scan.imagesFolder, configuration: config)
         self.session = session
 
+        // The session can reach .ready before an AsyncStream subscriber starts, and the stream
+        // doesn't replay the current value. So read the state directly and poll it as well.
+        apply(session.state)
         tasks.append(Task { [weak self] in
             for await state in session.stateUpdates {
-                guard let self else { return }
-                self.captureState = state
-                if case .completed = state {
-                    self.session = nil   // free the camera + memory before reconstruction
-                    self.phase = .reconstructing
-                    await self.reconstruct()
-                }
-                if case .failed(let error) = state {
-                    self.session = nil
-                    self.phase = .failed(error.localizedDescription)
-                }
+                self?.apply(state)
             }
         })
         tasks.append(Task { [weak self] in
-            for await done in session.userCompletedScanPassUpdates {
-                self?.scanPassComplete = done
+            while !Task.isCancelled {
+                guard let self, let live = self.session else { return }
+                self.apply(live.state)
+                self.scanPassComplete = live.userCompletedScanPass
+                try? await Task.sleep(for: .milliseconds(300))
             }
         })
+    }
+
+    private var handledEnd = false
+
+    private func apply(_ state: ObjectCaptureSession.CaptureState) {
+        guard !handledEnd else { return }
+        captureState = state
+        switch state {
+        case .completed:
+            handledEnd = true
+            session = nil   // free the camera + memory before reconstruction
+            tasks.forEach { $0.cancel() }
+            phase = .reconstructing
+            Task { await reconstruct() }
+        case .failed(let error):
+            handledEnd = true
+            session = nil
+            tasks.forEach { $0.cancel() }
+            phase = .failed(error.localizedDescription)
+        default:
+            break
+        }
     }
 
     func confirmBox() { _ = session?.startDetecting() }
