@@ -47,8 +47,8 @@ It uses the camera with Google's MediaPipe Face Landmarker running on the phone 
 three.js are all served from this repo, so the page talks to no other site and uploads nothing).
 
 1. Open the page, type a name, pick the back camera (scanning someone else) or front camera, tap **Start scan**.
-2. Follow the circles: hold still facing the camera, turn slowly right until the ear is visible, repeat on the left,
-   then tilt the chin up and down to show the top of the head. Each circle fills when a photo is taken (10 in all).
+2. Follow the circles: hold still facing the camera, turn slowly right only while both eyes stay visible, repeat on the left,
+   then tilt the chin up and down to show the top of the head. Each circle fills when a photo is taken (8 in all).
    Capture waits for a stable, centred face and selects the sharpest frame from a short live-frame window.
 3. Spin the result with a finger, then **Save GLB** (Blender: File › Import › glTF 2.0) or **Save ZIP**
    (GLB, OBJ + MTL + texture, every photo, the landmarks and the measurements).

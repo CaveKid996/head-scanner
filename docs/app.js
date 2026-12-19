@@ -10,12 +10,10 @@ const status = t => { $('status').textContent = t; };
 // Targets in screen terms: x = turn toward screen right (degrees), y = chin down (degrees).
 const TARGETS = [
   { id: 'front', x: 0, y: 0, hint: 'Look straight at the camera and hold still' },
-  { id: 'r15', x: 15, y: 0, hint: 'Turn the head slowly toward →' },
-  { id: 'r30', x: 30, y: 0, hint: 'Keep turning toward →' },
-  { id: 'r50', x: 50, y: 0, hint: 'Turn until the right ear is visible →' },
-  { id: 'l15', x: -15, y: 0, hint: '← Now turn slowly the other way' },
-  { id: 'l30', x: -30, y: 0, hint: '← Keep turning' },
-  { id: 'l50', x: -50, y: 0, hint: '← Turn until the left ear is visible' },
+  { id: 'r15', x: 15, y: 0, hint: 'Turn slowly toward → and keep both eyes visible' },
+  { id: 'r30', x: 30, y: 0, hint: 'Turn only as far as both eyes stay visible →' },
+  { id: 'l15', x: -15, y: 0, hint: '← Turn slowly the other way and keep both eyes visible' },
+  { id: 'l30', x: -30, y: 0, hint: '← Turn only as far as both eyes stay visible' },
   { id: 'up', x: 0, y: -16, hint: 'Face the camera, then tilt the chin up ↑' },
   { id: 'down', x: 0, y: 16, hint: 'Now tilt the chin down ↓' },
   { id: 'top', x: 0, y: 32, hint: 'Tilt your chin down further to show the top of the head ↓' },
@@ -194,7 +192,12 @@ function loop() {
   let r;
   try { r = landmarker.detectForVideo(v, now); } catch (e) { console.error(e); return next(); }
   const lm = r.faceLandmarks?.[0];
-  if (!lm) { lastP = null; drawOverlay(null); drawPad(null); updateUI(null, 'No face found. Fill the frame with the face.'); return next(); }
+  if (!lm) {
+    lastP = null; pendingCapture = null;
+    drawOverlay(null); drawPad(null);
+    updateUI(nextTarget(), 'Face tracking lost. Turn back until both eyes are visible.');
+    return next();
+  }
   const P = toPixels(lm, W, H);
   const ps = pose(P);
   const sx = facing === 'user' ? -1 : 1;
