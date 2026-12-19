@@ -154,7 +154,7 @@ struct ScanResultView: View {
                 } footer: {
                     Text("Files are also in the Files app under On My iPhone › Head Scanner › Scans. In Blender use File › Import › Universal Scene Description and pick the .usdz.")
                 }
-                Section("Model dimensions (estimated)") {
+                Section {
                     if let dimensions {
                         LabeledContent("Width · X", value: dimensionText(dimensions.width))
                         LabeledContent("Height · Y", value: dimensionText(dimensions.height))
@@ -164,6 +164,8 @@ struct ScanResultView: View {
                     } else {
                         ProgressView("Reading model bounds…")
                     }
+                } header: {
+                    Text("Model dimensions (estimated)")
                 } footer: {
                     Text("These are the model's axis-aligned bounds, not anatomical measurements. They may include hair, shoulders, or scan artifacts; orientation and capture quality affect the result. Circumference and ear-to-ear distance are not calculated.")
                 }
