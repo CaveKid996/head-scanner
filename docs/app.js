@@ -12,17 +12,24 @@ const TARGETS = [
   { id: 'front', x: 0, y: 0, hint: 'Look straight at the camera and hold still' },
   { id: 'r15', x: 15, y: 0, hint: 'Turn the head slowly toward →' },
   { id: 'r30', x: 30, y: 0, hint: 'Keep turning toward →' },
+  { id: 'r50', x: 50, y: 0, hint: 'Turn until the right ear is visible →' },
   { id: 'l15', x: -15, y: 0, hint: '← Now turn slowly the other way' },
   { id: 'l30', x: -30, y: 0, hint: '← Keep turning' },
+  { id: 'l50', x: -50, y: 0, hint: '← Turn until the left ear is visible' },
   { id: 'up', x: 0, y: -16, hint: 'Face the camera, then tilt the chin up ↑' },
   { id: 'down', x: 0, y: 16, hint: 'Now tilt the chin down ↓' },
+  { id: 'top', x: 0, y: 32, hint: 'Tilt your chin down further to show the top of the head ↓' },
 ];
-const TOL = 7, STABLE_MS = 300, MOVE_LIMIT = 0.008;
+const TOL = 6, STABLE_MS = 650, MOVE_LIMIT = 0.0045;
+const FACE_CENTER_MARGIN = 0.16;
 
 let landmarker = null, mode = null, facing = 'environment';
 let stream = null, running = false;
 let captures = [], basePitch = null, lastP = null, stableSince = 0, lastShot = 0;
+let objectPhotos = [];
 let result = null, dbg = null;   // {shape, tex, jpeg, viewer}
+let pendingCapture = null, lastCandidateTime = 0;
+const OBJECT_PHOTO_MIN = 36, OBJECT_PHOTO_MAX = 60;
 
 // ---------- setup ----------
 async function loadLandmarker() {
@@ -77,6 +84,103 @@ $('start').addEventListener('click', async () => {
   } finally { $('start').disabled = false; }
 });
 
+function updateObjectUI() {
+  const count = objectPhotos.length;
+  const pass = Math.min(3, Math.floor(count / 12) + 1);
+  const prompts = [
+    'Pass 1 of 3: eye-level views all the way around. Keep the object still and overlap each view.',
+    'Pass 2 of 3: angle the camera slightly above the object and circle it again.',
+    'Pass 3 of 3: angle the camera slightly below the object and circle it again.',
+  ];
+  $('objectHint').textContent = count < OBJECT_PHOTO_MIN ? prompts[pass - 1] :
+    'Coverage set. Add close-ups or views of the top and underside if needed, then export.';
+  $('objectSub').textContent = `${count} photos · ${Math.min(pass, 3)} of 3 passes · ${OBJECT_PHOTO_MIN} recommended`;
+  $('objectUndo').disabled = count === 0;
+  $('objectSnap').disabled = count >= OBJECT_PHOTO_MAX;
+  $('objectFinish').disabled = count < OBJECT_PHOTO_MIN;
+  $('objectFinish').textContent = count < OBJECT_PHOTO_MIN ?
+    `Export photo set (${count}/${OBJECT_PHOTO_MIN})` : `Export photo set (${count} photos)`;
+}
+
+$('objectStart').addEventListener('click', async () => {
+  $('objectStart').disabled = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser has no camera access here. Open the page in Safari over https.');
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } },
+    });
+    const video = $('objectVideo');
+    video.srcObject = stream;
+    await video.play();
+    objectPhotos = [];
+    show('objectCap');
+    updateObjectUI();
+  } catch (e) {
+    console.error(e); status(e.message || String(e)); stopCamera();
+  } finally { $('objectStart').disabled = false; }
+});
+
+$('objectSnap').addEventListener('click', async () => {
+  const video = $('objectVideo');
+  if (video.readyState < 2 || objectPhotos.length >= OBJECT_PHOTO_MAX) return;
+  $('objectSnap').disabled = true;
+  try {
+    const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not encode photo.')), 'image/jpeg', 0.92));
+    objectPhotos.push({ blob, capturedAt: new Date().toISOString() });
+    navigator.vibrate?.(25);
+    updateObjectUI();
+  } catch (e) {
+    console.error(e); $('objectHint').textContent = e.message || String(e);
+  } finally { $('objectSnap').disabled = objectPhotos.length >= OBJECT_PHOTO_MAX; }
+});
+
+$('objectUndo').addEventListener('click', () => { objectPhotos.pop(); updateObjectUI(); });
+$('objectCancel').addEventListener('click', () => { stopCamera(); objectPhotos = []; show('home'); });
+$('objectFinish').addEventListener('click', async () => {
+  if (objectPhotos.length < OBJECT_PHOTO_MIN) return;
+  stopCamera();
+  show('home');
+  status('Preparing object photo archive…');
+  try {
+    const name = scanName();
+    const photoFiles = objectPhotos.map((photo, i) => ({
+      name: `photos/${String(i + 1).padStart(3, '0')}.jpg`, data: photo.blob,
+    }));
+    const metadata = JSON.stringify({
+      name,
+      capturedAt: new Date().toISOString(),
+      photoCount: objectPhotos.length,
+      photos: objectPhotos.map((photo, i) => ({ file: `photos/${String(i + 1).padStart(3, '0')}.jpg`, capturedAt: photo.capturedAt })),
+    }, null, 2);
+    const instructions = [
+      `Object photo set: ${name}`,
+      `${objectPhotos.length} JPEG photos are included in the photos/ folder.`,
+      '',
+      'For photogrammetry: use all images from the same capture session. The three guided passes are eye-level, above, and below.',
+      'Keep the object fixed while moving the camera. Use even, diffuse light and overlapping views.',
+      'Glossy, transparent, featureless, or moving objects may not reconstruct well.',
+      'This archive contains photos and capture metadata only; this web app does not generate an object mesh.',
+      'Photos were captured and packaged on-device. They are not uploaded by this app.',
+    ].join('\n');
+    const archive = await toZip([
+      { name: 'README.txt', data: instructions },
+      { name: 'capture.json', data: metadata },
+      ...photoFiles,
+    ]);
+    download(archive, `${name}_object_photos.zip`);
+    objectPhotos = [];
+    status('Object photos exported. Use the ZIP with a photogrammetry tool to build a 3D model.');
+  } catch (e) {
+    console.error(e); status(e.message || String(e));
+  }
+});
+
 function stopCamera() { running = false; stream?.getTracks().forEach(t => t.stop()); stream = null; }
 $('cancel').addEventListener('click', () => { stopCamera(); show('home'); });
 $('done').addEventListener('click', () => { stopCamera(); build(); });
@@ -97,18 +201,42 @@ function loop() {
   const cur = { x: ps.yaw * sx, y: basePitch == null ? 0 : ps.pitch - basePitch };
   // Steadiness: mean landmark movement since the last frame, relative to face width.
   let move = 1;
-  if (lastP) { let s = 0; for (let i = 0; i < 468; i += 3) s += Math.hypot(P[i * 3] - lastP[i * 3], P[i * 3 + 1] - lastP[i * 3 + 1]); move = s / 156 / ps.width; }
+  if (lastP) { let s = 0, n = 0; for (let i = 0; i < 468; i++) { s += Math.hypot(P[i * 3] - lastP[i * 3], P[i * 3 + 1] - lastP[i * 3 + 1]); n++; } move = s / n / ps.width; }
   lastP = P; dbg = { yaw: ps.yaw, pitch: ps.pitch, move, size: ps.width / Math.min(W, H) };
   if (move > MOVE_LIMIT) stableSince = now;
   const size = ps.width / Math.min(W, H);
-  let warn = size < 0.28 ? 'Move closer' : size > 0.8 ? 'Move back a little' : '';
+  const noseX = P[1 * 3], noseY = P[1 * 3 + 1];
+  const centerX = noseX / W, centerY = noseY / H;
+  let warn = size < 0.28 ? 'Move closer' : size > 0.72 ? 'Move back a little' :
+    centerX < FACE_CENTER_MARGIN || centerX > 1 - FACE_CENTER_MARGIN || centerY < 0.14 || centerY > 0.86 ?
+      'Centre the face in the frame' : '';
   const target = nextTarget();
   const inside = t => Math.hypot(cur.x - t.x, cur.y - t.y) < TOL && (basePitch != null || t.id === 'front');
   const hit = TARGETS.find(t => !captured(t.id) && inside(t));
   if (hit && !warn && now - stableSince > STABLE_MS && now - lastShot > 500) {
-    shoot(v, P, W, H, ps, hit);
-    lastShot = now;
-  } else if (hit && !warn) warn = 'Hold still…';
+    if (!pendingCapture || pendingCapture.target !== hit.id) pendingCapture = { target: hit.id, since: now, bestScore: -1, source: null, P, ps };
+    if (now - lastCandidateTime > 120) {
+      const sample = document.createElement('canvas'); sample.width = 160; sample.height = 120;
+      sample.getContext('2d').drawImage(v, 0, 0, 160, 120);
+      const score = frameSharpness(sample);
+      if (score > pendingCapture.bestScore) {
+        const full = document.createElement('canvas'); full.width = W; full.height = H;
+        full.getContext('2d').drawImage(v, 0, 0, W, H);
+        pendingCapture = { target: hit.id, since: pendingCapture.since, bestScore: score, source: full, P, ps };
+      }
+      lastCandidateTime = now;
+    }
+    const elapsed = now - pendingCapture.since;
+    warn = elapsed < STABLE_MS ? 'Hold still…' : `Checking sharpness… ${Math.min(100, Math.round(elapsed / 7))}%`;
+    if (elapsed >= STABLE_MS + 600) {
+      shoot(v, pendingCapture.P, W, H, pendingCapture.ps, hit, pendingCapture.source);
+      pendingCapture = null;
+      lastShot = now;
+    }
+  } else {
+    pendingCapture = null;
+    if (hit && !warn) warn = 'Hold still…';
+  }
   drawOverlay(P, W, H); drawPad(cur); updateUI(target, warn);
   next();
 }
@@ -116,11 +244,33 @@ function loop() {
 const captured = id => captures.some(c => c.target === id);
 const nextTarget = () => TARGETS.find(t => !captured(t.id) && (t.id === 'front' || captured('front')));
 
-function shoot(v, P, W, H, ps, t) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  c.getContext('2d').drawImage(v, 0, 0, W, H);
+function frameSharpness(canvas) {
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  let sum = 0, count = 0;
+  for (let y = 1; y < canvas.height - 1; y++) {
+    for (let x = 1; x < canvas.width - 1; x++) {
+      const i = (y * canvas.width + x) * 4;
+      const l = (dx, dy) => {
+        const j = ((y + dy) * canvas.width + x + dx) * 4;
+        return data[j] * 0.299 + data[j + 1] * 0.587 + data[j + 2] * 0.114;
+      };
+      const lap = 4 * l(0, 0) - l(-1, 0) - l(1, 0) - l(0, -1) - l(0, 1);
+      sum += lap * lap; count++;
+    }
+  }
+  return count ? sum / count : 0;
+}
+
+function shoot(v, P, W, H, ps, t, source = null) {
+  const c = source || document.createElement('canvas');
+  if (!source) { c.width = W; c.height = H; c.getContext('2d').drawImage(v, 0, 0, W, H); }
   if (t.id === 'front') basePitch = ps.pitch;
-  const cap = { target: t.id, P, W, H, yaw: ps.yaw, dpitch: ps.pitch - basePitch, blob: null };
+  const size = ps.width / Math.min(W, H);
+  const yaw = ps.yaw * (facing === 'user' ? -1 : 1);
+  const angleError = Math.hypot(yaw - t.x, (ps.pitch - (basePitch == null ? ps.pitch : basePitch)) - t.y);
+  const quality = Math.max(0.2, Math.min(1, 0.55 + size * 0.45 - angleError * 0.008));
+  const cap = { target: t.id, P, W, H, yaw: ps.yaw, dpitch: ps.pitch - basePitch, blob: null, quality };
   captures.push(cap);
   c.toBlob(b => { cap.blob = b; }, 'image/jpeg', 0.92);
   navigator.vibrate?.(30);
@@ -134,6 +284,11 @@ function flash() {
 function updateUI(target, warn) {
   $('hint').textContent = warn || (target ? target.hint : 'All angles captured. Tap Build model.');
   $('sub').textContent = `${captures.length} of ${TARGETS.length} angles`;
+  const qualityBar = $('quality')?.firstElementChild;
+  if (qualityBar) {
+    const frameReady = pendingCapture ? 55 : dbg?.move != null ? Math.max(0, 100 - dbg.move / MOVE_LIMIT * 55) : 0;
+    qualityBar.style.width = `${Math.min(100, frameReady)}%`;
+  }
   $('done').disabled = !captured('front');
   if (!target && captures.length === TARGETS.length && running) { stopCamera(); setTimeout(build, 400); }
 }
@@ -156,6 +311,13 @@ function drawOverlay(P, W, H) {
   const k = Math.max(o.width / W, o.height / H), ox = (o.width - W * k) / 2, oy = (o.height - H * k) / 2;
   g.fillStyle = 'rgba(54,209,180,.7)';
   for (let i = 0; i < 468; i += 2) g.fillRect(ox + P[i * 3] * k - 1, oy + P[i * 3 + 1] * k - 1, 2.2, 2.2);
+  const x1 = ox + P[234 * 3] * k, x2 = ox + P[454 * 3] * k;
+  const top = oy + P[10 * 3 + 1] * k, chin = oy + P[152 * 3 + 1] * k;
+  g.save();
+  g.setLineDash([8, 7]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,179,71,.9)';
+  g.beginPath(); g.ellipse((x1 + x2) / 2, (top + chin) / 2,
+    Math.max(28, Math.abs(x2 - x1) * 0.62), Math.max(42, Math.abs(chin - top) * 0.62), 0, 0, Math.PI * 2);
+  g.stroke(); g.restore();
 }
 
 // ---------- build from photos ----------
@@ -172,7 +334,11 @@ $('photos').addEventListener('change', async e => {
       const lm = landmarker.detect(bmp).faceLandmarks?.[0];
       if (!lm) continue;
       const P = toPixels(lm, bmp.width, bmp.height);
-      found.push({ target: 'photo' + (i + 1), P, W: bmp.width, H: bmp.height, ...pose(P), bitmap: bmp, blob: f });
+      const ps = pose(P);
+      const size = ps.width / Math.min(bmp.width, bmp.height);
+      const noseX = P[1 * 3] / bmp.width, noseY = P[1 * 3 + 1] / bmp.height;
+      if (size < 0.22 || noseX < 0.08 || noseX > 0.92 || noseY < 0.08 || noseY > 0.92) continue;
+      found.push({ target: 'photo' + (i + 1), P, W: bmp.width, H: bmp.height, ...ps, bitmap: bmp, blob: f, quality: Math.min(1, 0.45 + size * 0.55) });
     }
     if (!found.length) throw new Error('No face found in those photos.');
     const ref = found.reduce((a, b) => Math.abs(b.yaw) < Math.abs(a.yaw) ? b : a);
@@ -204,7 +370,7 @@ async function build() {
     await showResult();
     bar.firstChild.style.width = '100%';
     setTimeout(() => { bar.hidden = true; }, 300);
-    $('resTitle').textContent = `${scanName().replace(/_/g, ' ')}: face scan`;
+    $('resTitle').textContent = `${scanName().replace(/_/g, ' ')}: head scan`;
   } catch (e) {
     console.error(e); $('resTitle').textContent = 'Could not build the model: ' + (e.message || e);
   }
@@ -273,7 +439,7 @@ async function makeFiles() {
     ...Object.entries(ms).map(([k, v]) => `${k}: ${v.toFixed(1)} mm`),
     `Units: metres. Y up, face looks toward +Z (glTF). Blender's importers convert to Z up.`,
     `Photos used: ${captures.length}. Reference photo: ${captures[referenceIndex(captures)].target}.`,
-    `Face only: no ears, back of head or hair.`].join('\n');
+    `Head coverage: detailed face plus estimated skull and ears. Skull and ear geometry is inferred, not measured; no hair.`].join('\n');
   const photos = await Promise.all(captures.map(async (c, i) => ({ name: `photos/${String(i + 1).padStart(2, '0')}_${c.target}.jpg`, data: c.blob })));
   const landmarks = JSON.stringify(captures.map(c => ({ target: c.target, width: c.W, height: c.H, yaw: c.yaw, pitch: c.dpitch, points_px: Array.from(c.P, v => +v.toFixed(2)) })));
   const zip = await toZip([

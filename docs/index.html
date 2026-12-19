@@ -36,16 +36,19 @@ button:focus-visible,input:focus-visible,.btn:focus-within{outline:3px solid #ff
 .file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;font-size:0;cursor:pointer}
 #status{min-height:22px;font-size:14px;color:var(--warn)}
 /* capture */
-#cap{padding:0;background:#000;position:relative}
-#cap video,#cap canvas.ov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cap,#objectCap{padding:0;background:#000;position:relative}
+#cap video,#cap canvas.ov,#objectCap video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #cap.mirror video,#cap.mirror canvas.ov{transform:scaleX(-1)}
 .hud{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px;pointer-events:none}
 .top{top:calc(14px + env(safe-area-inset-top))}
 .bot{bottom:calc(16px + env(safe-area-inset-bottom))}
 #hint{background:rgba(10,14,20,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:10px 16px;border-radius:14px;font-size:19px;font-weight:600;text-align:center;max-width:520px}
 #sub{font-size:14px;color:#cfd8e0;background:rgba(10,14,20,.55);padding:4px 10px;border-radius:10px}
+#quality{height:4px;width:min(220px,70vw);background:rgba(207,216,224,.25);border-radius:4px;overflow:hidden}
+#quality i{display:block;height:100%;width:0;background:var(--acc);transition:width .12s linear}
 #pad{background:rgba(10,14,20,.72);border-radius:18px;padding:6px;width:236px}
 .bot .row{pointer-events:auto;width:100%;max-width:520px}
+.bot>button{pointer-events:auto;width:100%;max-width:520px}
 /* result */
 #view{width:100%;aspect-ratio:1/1;max-height:56dvh;border-radius:18px;background:radial-gradient(#26313d,#10151c);touch-action:none;display:block}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
@@ -62,7 +65,7 @@ details{background:var(--panel);border-radius:12px;padding:10px 14px}summary{cur
 <section class="screen on" id="home">
   <div class="wrap">
     <h1>Head scanner</h1>
-    <p>Web version. Point the camera at a face, follow the circles, and get a textured 3D face for Blender. Photos and the model stay on this phone.</p>
+    <p>Web version. Follow the camera guide to capture the face and side views, then export a textured face with an estimated skull and ears. Photos and the model stay on this phone.</p>
     <div class="hero" aria-hidden="true">
       <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="92" fill="#1a222c"/><g fill="none" stroke="#36d1b4" stroke-width="2.2" opacity=".9"><ellipse cx="100" cy="98" rx="46" ry="60"/><path d="M62 88q38-18 76 0M58 112q42 14 84 0M100 38v120M74 46q-14 52 0 106M126 46q14 52 0 106"/></g><g fill="#eef2f5"><circle cx="82" cy="90" r="3"/><circle cx="118" cy="90" r="3"/><circle cx="100" cy="110" r="2.5"/><circle cx="100" cy="132" r="2.5"/></g><g stroke="#ffb347" stroke-width="3" fill="none" stroke-linecap="round"><path d="M24 70a84 84 0 0 1 22-30M176 70a84 84 0 0 0-22-30"/></g></svg>
     </div>
@@ -75,17 +78,28 @@ details{background:var(--panel);border-radius:12px;padding:10px 14px}summary{cur
       </div>
     </div>
     <button id="start">Start scan</button>
+    <button id="objectStart" class="ghost">Capture object photos</button>
+    <p class="note">Object mode guides three photo passes and exports a private ZIP of images; it does not create a 3D mesh in the browser.</p>
     <div class="btn ghost file">Build from photos instead<input id="photos" type="file" accept="image/*" multiple aria-label="Build from photos"></div>
     <div id="status" role="status"></div>
     <div class="bar" id="loadBar" hidden><i></i></div>
-    <p class="note">Captures the face only: no ears, back of head or hair. Size is estimated from the eyes and can be off by 5 to 10%. Enter a measured pupil distance on the result screen to correct it.</p>
+    <p class="note">The face is reconstructed from camera landmarks. Skull and ear shapes are estimated, not measured; hair and the back of the head are not captured. Size is estimated from the eyes and can be off by 5 to 10%.</p>
+  </div>
+</section>
+
+<section class="screen" id="objectCap">
+  <video id="objectVideo" playsinline muted autoplay></video>
+  <div class="hud top"><div id="objectHint" aria-live="polite">Starting camera…</div><div id="objectSub"></div></div>
+  <div class="hud bot">
+    <div class="row"><button class="ghost" id="objectCancel">Cancel</button><button class="ghost" id="objectUndo" disabled>Undo last</button><button id="objectSnap">Capture photo</button></div>
+    <button id="objectFinish" disabled>Export photo set (0/36)</button>
   </div>
 </section>
 
 <section class="screen" id="cap">
   <video id="video" playsinline muted autoplay></video>
   <canvas class="ov" id="ov"></canvas>
-  <div class="hud top"><div id="hint" aria-live="polite">Starting camera…</div><div id="sub"></div></div>
+  <div class="hud top"><div id="hint" aria-live="polite">Starting camera…</div><div id="sub"></div><div id="quality" aria-hidden="true"><i></i></div></div>
   <div class="hud bot">
     <svg id="pad" viewBox="-58 -38 116 76" role="img" aria-label="Head pose targets"></svg>
     <div class="row"><button class="ghost" id="cancel">Cancel</button><button id="done" disabled>Build model</button></div>
@@ -112,7 +126,7 @@ details{background:var(--panel);border-radius:12px;padding:10px 14px}summary{cur
     </div>
     <button id="share" class="ghost" hidden>Share or save to Files</button>
     <div class="thumbs" id="thumbs"></div>
-    <p class="note">In Blender: File, Import, glTF 2.0 (.glb). The mesh is in metres, facing forward. The ZIP also has an OBJ with its texture and every photo taken.</p>
+    <p class="note">In Blender: File, Import, glTF 2.0 (.glb). The mesh is in metres, facing forward. Skull and ears are approximate shapes inferred from face proportions, not scanned anatomy. The ZIP also has an OBJ with its texture and every photo taken.</p>
     <button class="ghost" id="again">Scan again</button>
   </div>
 </section>

@@ -47,15 +47,23 @@ It uses the camera with Google's MediaPipe Face Landmarker running on the phone 
 three.js are all served from this repo, so the page talks to no other site and uploads nothing).
 
 1. Open the page, type a name, pick the back camera (scanning someone else) or front camera, tap **Start scan**.
-2. Follow the circles: hold still facing the camera, turn slowly right, then left, then tilt the chin up and down.
-   Each circle fills when a photo is taken (7 in all). **Build model** works after the first one.
+2. Follow the circles: hold still facing the camera, turn slowly right until the ear is visible, repeat on the left,
+   then tilt the chin up and down to show the top of the head. Each circle fills when a photo is taken (10 in all).
+   Capture waits for a stable, centred face and selects the sharpest frame from a short live-frame window.
 3. Spin the result with a finger, then **Save GLB** (Blender: File › Import › glTF 2.0) or **Save ZIP**
    (GLB, OBJ + MTL + texture, every photo, the landmarks and the measurements).
 
 There is also **Build from photos instead**, which takes front and side photos from the camera roll.
 
-Limits: it builds the face only (468-point MediaPipe mesh), with no ears, back of head or hair.
+Limits: the detailed face uses the 468-point MediaPipe mesh. The skull and ears are estimated from face proportions,
+not directly measured; the back of the head and hair are not reconstructed.
 Size comes from the iris (about 11.7 mm across), so it can be off by 5–10%; entering a measured pupil
 distance under **Fix the size** corrects it.
+
+## Object photo capture
+
+Choose **Capture object photos** to collect an on-device set of overlapping images in three guided passes:
+eye-level, above, and below. Keep the object fixed while moving around it; the app exports the photos and
+capture metadata in a ZIP for use with a separate photogrammetry tool. It does not reconstruct object meshes itself.
 
 Hosting: GitHub Pages, from the `docs/` folder (Settings › Pages › Deploy from a branch).

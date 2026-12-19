@@ -110,7 +110,9 @@ export function buildShape(captures, scale) {
   for (const c of captures) {
     const T = align(c.P, ref.P, NV, w, true);
     const A = apply(T, c.P);
-    const wt = Math.cos(c.yaw * Math.PI / 180) ** 2 * Math.cos(c.dpitch * Math.PI / 180) ** 2;
+    const angleWeight = Math.cos(c.yaw * Math.PI / 180) ** 2 * Math.cos(c.dpitch * Math.PI / 180) ** 2;
+    const quality = Number.isFinite(c.quality) ? c.quality : 1;
+    const wt = angleWeight * quality;
     for (let i = 0; i < n * 3; i++) acc[i] += wt * A[i];
     wsum += wt;
   }
@@ -163,7 +165,8 @@ export async function buildTexture(captures, size = 2048) {
   for (let t = 0; t < CANON_TRI.length; t += 3) {
     let best = refI, bs = -9;
     captures.forEach((c, i) => {
-      const f = sgn * facing(c.P, t) + (i === refI ? 0.12 : 0);
+      const quality = Number.isFinite(c.quality) ? c.quality : 1;
+      const f = (sgn * facing(c.P, t) + (i === refI ? 0.12 : 0)) * (0.5 + quality * 0.5);
       if (f > bs) { bs = f; best = i; }
     });
     const P = captures[best].P;
@@ -209,20 +212,88 @@ function skinTone(img, P) {
 
 // Mesh arrays in metres, ready for the viewer and the exporters.
 export function meshArrays(S) {
-  const pos = new Float32Array(NV * 3);
-  for (let i = 0; i < NV * 3; i++) pos[i] = S[i] / 1000;
-  let idx = Uint16Array.from(CANON_TRI);
-  const nrm = vertexNormals(pos, idx);
+  const facePos = new Float32Array(NV * 3);
+  for (let i = 0; i < NV * 3; i++) facePos[i] = S[i] / 1000;
+  const faceIdx = Uint16Array.from(CANON_TRI);
+  let faceNrm = vertexNormals(facePos, faceIdx);
   // Make sure triangles wind outward (normals point away from the head's centre).
   let out = 0; const cz = -0.05;
-  for (let i = 0; i < NV; i++) out += nrm[i * 3] * pos[i * 3] + nrm[i * 3 + 1] * pos[i * 3 + 1] + nrm[i * 3 + 2] * (pos[i * 3 + 2] - cz);
+  for (let i = 0; i < NV; i++) out += faceNrm[i * 3] * facePos[i * 3] + faceNrm[i * 3 + 1] * facePos[i * 3 + 1] + faceNrm[i * 3 + 2] * (facePos[i * 3 + 2] - cz);
   if (out < 0) {
-    for (let t = 0; t < idx.length; t += 3) { const x = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = x; }
-    for (let i = 0; i < nrm.length; i++) nrm[i] = -nrm[i];
+    for (let t = 0; t < faceIdx.length; t += 3) { const x = faceIdx[t + 1]; faceIdx[t + 1] = faceIdx[t + 2]; faceIdx[t + 2] = x; }
+    for (let i = 0; i < faceNrm.length; i++) faceNrm[i] = -faceNrm[i];
   }
-  const uv = new Float32Array(NV * 2);
+  const { pos: addedPos, idx: addedIdx } = estimatedHead(S);
+  const pos = Float32Array.from([...facePos, ...addedPos]);
+  const idx = Uint16Array.from([...faceIdx, ...addedIdx]);
+  const nrm = vertexNormals(pos, idx);
+  const uv = new Float32Array(pos.length / 3 * 2);
   for (let i = 0; i < NV; i++) { uv[i * 2] = CANON_UV[i * 2]; uv[i * 2 + 1] = 1 - CANON_UV[i * 2 + 1]; } // top-left origin (glTF)
+  for (let i = NV; i < pos.length / 3; i++) { uv[i * 2] = 0.002; uv[i * 2 + 1] = 0.998; }
   return { pos, nrm, uv, idx };
+}
+
+function estimatedHead(S) {
+  const top = S[10 * 3 + 1], chin = S[152 * 3 + 1];
+  const cheekZ = (S[234 * 3 + 2] + S[454 * 3 + 2]) / 2;
+  const faceHeight = Math.max(1, top - chin), faceWidth = Math.max(1, dist(S, 234, 454));
+  const centerY = top - faceHeight * 0.1, centerZ = cheekZ - faceWidth * 0.48;
+  const rx = faceWidth * 0.58, ry = faceHeight * 0.45, rz = faceWidth * 0.53;
+  const points = [], triangles = [];
+  const addPoint = (x, y, z) => { points.push(x / 1000, y / 1000, z / 1000); return NV + points.length / 3 - 1; };
+  const addTriangle = (a, b, c, center) => {
+    const ax = points[(a - NV) * 3] * 1000, ay = points[(a - NV) * 3 + 1] * 1000, az = points[(a - NV) * 3 + 2] * 1000;
+    const bx = points[(b - NV) * 3] * 1000, by = points[(b - NV) * 3 + 1] * 1000, bz = points[(b - NV) * 3 + 2] * 1000;
+    const cx = points[(c - NV) * 3] * 1000, cy = points[(c - NV) * 3 + 1] * 1000, cz = points[(c - NV) * 3 + 2] * 1000;
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mx = (ax + bx + cx) / 3 - center[0], my = (ay + by + cy) / 3 - center[1], mz = (az + bz + cz) / 3 - center[2];
+    if (nx * mx + ny * my + nz * mz < 0) triangles.push(a, c, b);
+    else triangles.push(a, b, c);
+  };
+
+  // The face tracker has no skull or ear landmarks; this smooth cap is an estimate.
+  const rows = 16, columns = 49, start = Math.PI / 3, span = Math.PI * 4 / 3;
+  const shell = [];
+  for (let r = 0; r <= rows; r++) {
+    const phi = 0.08 + (Math.PI - 0.16) * r / rows;
+    for (let c = 0; c <= columns; c++) {
+      const theta = start + span * c / columns;
+      shell.push(addPoint(rx * Math.sin(phi) * Math.sin(theta),
+        centerY + ry * Math.cos(phi), centerZ + rz * Math.sin(phi) * Math.cos(theta)));
+    }
+  }
+  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) {
+    const a = shell[r * (columns + 1) + c], b = shell[(r + 1) * (columns + 1) + c];
+    const d = shell[r * (columns + 1) + c + 1], e = shell[(r + 1) * (columns + 1) + c + 1];
+    addTriangle(a, b, d, [0, centerY, centerZ]);
+    addTriangle(b, e, d, [0, centerY, centerZ]);
+  }
+
+  // Approximate ear volumes, placed from face proportions rather than detected ear points.
+  const earY = (S[159 * 3 + 1] + S[386 * 3 + 1]) / 2;
+  for (const side of [-1, 1]) {
+    const center = [side * faceWidth * 0.59, earY, cheekZ - faceWidth * 0.08];
+    const earCenter = center;
+    const earRows = 10, earCols = 20;
+    const ear = [];
+    for (let r = 0; r <= earRows; r++) {
+      const phi = Math.PI * r / earRows;
+      for (let c = 0; c <= earCols; c++) {
+        const theta = 2 * Math.PI * c / earCols;
+        ear.push(addPoint(center[0] + faceWidth * 0.105 * Math.sin(phi) * Math.cos(theta),
+          center[1] + faceHeight * 0.16 * Math.cos(phi),
+          center[2] + faceWidth * 0.07 * Math.sin(phi) * Math.sin(theta)));
+      }
+    }
+    for (let r = 0; r < earRows; r++) for (let c = 0; c < earCols; c++) {
+      const a = ear[r * (earCols + 1) + c], b = ear[(r + 1) * (earCols + 1) + c];
+      const d = ear[r * (earCols + 1) + c + 1], e = ear[(r + 1) * (earCols + 1) + c + 1];
+      addTriangle(a, b, d, earCenter);
+      addTriangle(b, e, d, earCenter);
+    }
+  }
+  return { pos: new Float32Array(points), idx: new Uint16Array(triangles) };
 }
 
 function vertexNormals(pos, idx) {
