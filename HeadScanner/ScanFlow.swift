@@ -22,6 +22,14 @@ final class ScanFlow: Identifiable {
     var passCount = 1
     var progress: Double = 0
     var session: ObjectCaptureSession?
+    var log: [String] = []
+    let startedAt = Date()
+
+    func note(_ line: String) {
+        let t = DateFormatter.logTime.string(from: Date())
+        log.append("\(t) \(line)")
+        print("[HeadScanner] \(line)")
+    }
 
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
 
@@ -48,6 +56,7 @@ final class ScanFlow: Identifiable {
         config.isOverCaptureEnabled = false
         session.start(imagesDirectory: scan.imagesFolder, configuration: config)
         self.session = session
+        note("start() called, state=\(String(describing: session.state))")
 
         // The session can reach .ready before an AsyncStream subscriber starts, and the stream
         // doesn't replay the current value. So read the state directly and poll it as well.
@@ -71,6 +80,9 @@ final class ScanFlow: Identifiable {
 
     private func apply(_ state: ObjectCaptureSession.CaptureState) {
         guard !handledEnd else { return }
+        if String(describing: state) != String(describing: captureState) {
+            note("state -> \(String(describing: state))")
+        }
         captureState = state
         switch state {
         case .completed:
@@ -83,15 +95,23 @@ final class ScanFlow: Identifiable {
             handledEnd = true
             session = nil
             tasks.forEach { $0.cancel() }
+            note("failed: \(error)")
             phase = .failed(error.localizedDescription)
         default:
             break
         }
     }
 
-    func confirmBox() { _ = session?.startDetecting() }
+    func confirmBox() {
+        guard let session else { return }
+        let ok = session.startDetecting()
+        note("startDetecting() -> \(ok), state=\(String(describing: session.state))")
+    }
     func resetBox() { session?.resetDetection() }
-    func startCapturing() { session?.startCapturing() }
+    func startCapturing() {
+        session?.startCapturing()
+        note("startCapturing()")
+    }
 
     func anotherPass() {
         scanPassComplete = false

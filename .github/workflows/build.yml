@@ -18,6 +18,7 @@ jobs:
         run: |
           xcodebuild -project HeadScanner.xcodeproj -target HeadScanner \
             -configuration Release -sdk iphoneos SYMROOT="$PWD/build" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Package IPA
         run: |

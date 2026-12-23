@@ -28,6 +28,8 @@ struct ContentView: View {
                 }
                 Section {
                     tips
+                } footer: {
+                    Text("Build \(AppInfo.build)")
                 }
                 Section("Scans") {
                     if scans.isEmpty {

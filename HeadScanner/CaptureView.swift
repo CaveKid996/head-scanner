@@ -52,29 +52,53 @@ struct CaptureView: View {
     }
 
     @ViewBuilder private func bottomBar(_ session: ObjectCaptureSession) -> some View {
-        VStack(spacing: 12) {
-            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+        // Re-read the live session twice a second, so the screen can't miss a state change.
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let state = session.state
+            VStack(spacing: 12) {
                 VStack(spacing: 6) {
-                    Text(instruction).font(.callout).multilineTextAlignment(.center)
+                    Text(instruction(for: state)).font(.callout).multilineTextAlignment(.center)
                     if let warning = feedbackText(session.feedback) {
                         Text(warning).font(.callout.bold()).foregroundStyle(.yellow)
                     }
-                    if case .capturing = flow.captureState {
+                    if case .capturing = state {
                         Text("\(session.numberOfShotsTaken) photos").monospacedDigit()
                     }
                 }
+                controls(session, state: state, now: context.date)
+                if showDiagnostics {
+                    diagnostics(session, state: state)
+                }
             }
-            controls(session)
+            .padding()
+            .frame(maxWidth: .infinity)
+            .background(.ultraThinMaterial)
+            .onTapGesture(count: 3) { showDiagnostics.toggle() }
         }
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
     }
 
-    private var instruction: String {
-        switch flow.captureState {
+    @State private var showDiagnostics = true
+
+    private func diagnostics(_ session: ObjectCaptureSession, state: ObjectCaptureSession.CaptureState) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Build \(AppInfo.build) · iOS \(UIDevice.current.systemVersion) · \(AppInfo.deviceModel)")
+            Text("state: \(String(describing: state))")
+            Text("tracking: \(String(describing: session.cameraTracking))")
+            Text("feedback: \(session.feedback.map { String(describing: $0) }.sorted().joined(separator: ", "))")
+            Text("paused: \(session.isPaused) · shots: \(session.numberOfShotsTaken) · pass done: \(session.userCompletedScanPass)")
+            Text("supported: \(ObjectCaptureSession.isSupported) · photogrammetry: \(PhotogrammetrySession.isSupported)")
+            ForEach(flow.log.suffix(4), id: \.self) { Text($0) }
+        }
+        .font(.system(size: 10, design: .monospaced))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+    }
+
+    private func instruction(for state: ObjectCaptureSession.CaptureState) -> String {
+        switch state {
         case .initializing:
-            return "Starting LiDAR…"
+            return "Starting LiDAR… Point at the object. If this doesn't change in a few seconds, tap Continue anyway."
         case .ready:
             return "Sit them still in good, even light. Point the dot at their head, about 50 cm away."
         case .detecting:
@@ -105,8 +129,16 @@ struct CaptureView: View {
         return nil
     }
 
-    @ViewBuilder private func controls(_ session: ObjectCaptureSession) -> some View {
-        switch flow.captureState {
+    @ViewBuilder private func controls(_ session: ObjectCaptureSession,
+                                       state: ObjectCaptureSession.CaptureState,
+                                       now: Date) -> some View {
+        switch state {
+        case .initializing:
+            // Fallback: if the session never reports .ready, let the user try to move on.
+            if now.timeIntervalSince(flow.startedAt) > 4 {
+                Button("Continue anyway") { flow.confirmBox() }
+                    .buttonStyle(.bordered).controlSize(.large)
+            }
         case .ready:
             Button("Continue") { flow.confirmBox() }
                 .buttonStyle(.borderedProminent).controlSize(.large)
